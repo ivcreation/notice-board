@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>家用 Notice Board(Firebase 即時同步版)</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+
+      --note-yellow: #fef08a;
+      --note-blue: #bae6fd;
+      --note-green: #bbf7d0;
+      --note-pink: #fbcfe8;
+      --note-lavender: #e9d5ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* 頂部導覽列 */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.15rem;
+    }
+
+    .sync-status {
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      color: #374151;
+    }
+
+    .sync-status.live {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .sync-status.error {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ==================== 手機發送表單模式 ==================== */
+    .sender-wrap {
+      max-width: 520px;
+      margin: 8px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    }
+
+    .sender-wrap h2 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+    }
+
+    .sender-wrap p.hint {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .field {
+      margin-bottom: 18px;
+    }
+
+    .field label.label-title {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 8px;
+      font-size: 0.95rem;
+    }
+
+    textarea#messageInput {
+      width: 100%;
+      min-height: 130px;
+      padding: 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      resize: vertical;
+      font-family: inherit;
+    }
+
+    textarea#messageInput:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .char-count {
+      text-align: right;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .color-picker {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .color-option {
+      display: none;
+    }
+
+    .color-swatch {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 3px solid transparent;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      display: inline-block;
+    }
+
+    .color-option:checked + .color-swatch {
+      border-color: var(--text);
+      transform: scale(1.1);
+    }
+
+    .pin-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: var(--bg);
+      border-radius: 12px;
+    }
+
+    .pin-row span {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .submit-btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .toast {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #dcfce7;
+      color: #166534;
+      font-weight: 600;
+      font-size: 0.92rem;
+      text-align: center;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .toast.error-toast {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    /* ==================== 平板便利貼牆模式 ==================== */
+    .board-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .board-stats {
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 500;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .secondary-btn {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .secondary-btn:hover {
+      background: #f9fafb;
+    }
+
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .note-card {
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.07);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      position: relative;
+    }
+
+    .note-card.pinned {
+      border: 2px solid rgba(17, 24, 39, 0.35);
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.12);
+    }
+
+    .note-card.done .note-text {
+      text-decoration: line-through;
+      opacity: 0.55;
+    }
+
+    .note-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: rgba(17, 24, 39, 0.72);
+    }
+
+    .pin-badge {
+      background: rgba(17, 24, 39, 0.12);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .note-text {
+      margin: 0;
+      font-size: 1.25rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #111827;
+      font-weight: 500;
+    }
+
+    .note-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(17, 24, 39, 0.1);
+    }
+
+    .icon-btn {
+      border: none;
+      background: rgba(255, 255, 255, 0.65);
+      color: #111827;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.95);
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 60px 20px;
+      background: var(--surface);
+      border: 1px dashed #d1d5db;
+      border-radius: 16px;
+      color: var(--muted);
+    }
+
+    /* 平板大螢幕放大字體 */
+    @media (min-width: 768px) {
+      .note-text {
+        font-size: 1.35rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>家用 Notice Board</span>
+      <span id="syncStatus" class="sync-status">連線中...</span>
+    </div>
+    <div class="mode-switch" role="tablist" aria-label="模式切換">
+      <button id="btnBoardMode" class="mode-btn active" type="button">平板看板</button>
+      <button id="btnSendMode" class="mode-btn" type="button">手機發送</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 手機發送表單 -->
+    <section id="sendView" class="sender-wrap hidden" aria-label="手機發送表單">
+      <h2>貼上新訊息</h2>
+      <p class="hint">送出後會即時同步並出現在家中平板的便利貼牆上。</p>
+
+      <form id="noteForm">
+        <div class="field">
+          <label class="label-title" for="messageInput">訊息內容</label>
+          <textarea
+            id="messageInput"
+            maxlength="240"
+            placeholder="例如:今晚 7 點吃飯、記得帶雨傘、牛奶喝完了..."
+            required
+          ></textarea>
+          <div class="char-count"><span id="charCount">0</span> / 240</div>
+        </div>
+
+        <div class="field">
+          <span class="label-title">便利貼顏色</span>
+          <div class="color-picker">
+            <label>
+              <input class="color-option" type="radio" name="noteColor" value="yellow" checked />
+              <span class="color-swatch" style="background: var(--note-yellow);" title="鵝黃"></span>
+            </label>
+            <label>
+              <input class="color-option" type="radio" name="noteColor" value="blue" />
+              <span class="color-swatch" style="background: var(--note-blue);" title="天藍"></span>
+            </label>
+            <label>
+              <input class="color-option" type="radio" name="noteColor" value="green" />
+              <span class="color-swatch" style="background: var(--note-green);" title="薄荷綠"></span>
+            </label>
+            <label>
+              <input class="color-option" type="radio" name="noteColor" value="pink" />
+              <span class="color-swatch" style="background: var(--note-pink);" title="粉紅"></span>
+            </label>
+            <label>
+              <input class="color-option" type="radio" name="noteColor" value="lavender" />
+              <span class="color-swatch" style="background: var(--note-lavender);" title="淡紫"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="pin-row">
+            <span>置頂顯示(優先排在最前面)</span>
+            <input id="pinInput" type="checkbox" style="width: 20px; height: 20px;" />
+          </label>
+        </div>
+
+        <button id="submitBtn" class="submit-btn" type="submit">送出到看板</button>
+        <div id="toast" class="toast" role="status" aria-live="polite">已貼上 Notice Board!</div>
+      </form>
+    </section>
+
+    <!-- 平板便利貼牆 -->
+    <section id="boardView" aria-label="平板便利貼牆">
+      <div class="board-toolbar">
+        <div class="board-stats" id="boardStats">載入中...</div>
+        <div class="toolbar-actions">
+          <button id="btnClearDone" class="secondary-btn" type="button">清除已完成</button>
+          <button id="btnSeedDemo" class="secondary-btn" type="button">新增範例訊息</button>
+        </div>
+      </div>
+
+      <div id="notesGrid" class="notes-grid"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      doc,
+      onSnapshot,
+      query,
+      orderBy,
+      writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    // TODO: 替換為你自己在 Firebase Console 取得的設定
+    const firebaseConfig = {
+      apiKey: "AIzaSyD1rwGTzodOBzeSjd_XjwDWusFENiMFVDA",
+      authDomain: "my-notice-board-3b0cc.firebaseapp.com",
+      databaseURL: "https://my-notice-board-3b0cc-default-rtdb.firebaseio.com",
+      projectId: "my-notice-board-3b0cc",
+      storageBucket: "my-notice-board-3b0cc.firebasestorage.app",
+      messagingSenderId: "459198618591",
+      appId: "1:459198618591:web:462f8d4e2e8c0caf37026a",
+      measurementId: "G-EC14CN829P"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const notesCol = collection(db, "notes");
+
+    const COLOR_MAP = {
+      yellow: "var(--note-yellow)",
+      blue: "var(--note-blue)",
+      green: "var(--note-green)",
+      pink: "var(--note-pink)",
+      lavender: "var(--note-lavender)"
+    };
+
+    const SAMPLE_NOTES = [
+      {
+        text: "今晚 19:30 晚餐,記得提前 10 分鐘回家。",
+        color: "pink",
+        pinned: true,
+        done: false
+      },
+      {
+        text: "冰箱牛奶快沒了,下班順便買一瓶。",
+        color: "yellow",
+        pinned: false,
+        done: false
+      },
+      {
+        text: "明天早上 8:00 倒垃圾與回收。",
+        color: "blue",
+        pinned: false,
+        done: false
+      }
+    ];
+
+    let notes = [];
+    let isLoaded = false;
+
+    const syncStatus = document.getElementById("syncStatus");
+    const notesGrid = document.getElementById("notesGrid");
+    const boardStats = document.getElementById("boardStats");
+    const noteForm = document.getElementById("noteForm");
+    const messageInput = document.getElementById("messageInput");
+    const charCount = document.getElementById("charCount");
+    const pinInput = document.getElementById("pinInput");
+    const submitBtn = document.getElementById("submitBtn");
+    const toast = document.getElementById("toast");
+
+    function setSyncBadge(state, text) {
+      syncStatus.classList.remove("live", "error");
+      if (state) syncStatus.classList.add(state);
+      syncStatus.textContent = text;
+    }
+
+    function showToast(message, isError = false) {
+      toast.textContent = message;
+      toast.classList.toggle("error-toast", isError);
+      toast.classList.add("show");
+      setTimeout(() => {
+        toast.classList.remove("show");
+      }, 2200);
+    }
+
+    // 排序:置頂(pinned: true)優先,其次依建立時間新到舊
+    function getSortedNotes(list) {
+      return [...list].sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+          return a.pinned ? -1 : 1;
+        }
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+    }
+
+    function formatRelativeTime(timestamp) {
+      if (!timestamp) return "剛剛";
+      const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+      if (diffSec < 60) return "剛剛";
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} 分鐘前`;
+      const diffHour = Math.floor(diffMin / 60);
+      if (diffHour < 24) return `${diffHour} 小時前`;
+      const diffDay = Math.floor(diffHour / 24);
+      return `${diffDay} 天前`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    // 渲染便利貼牆
+    function renderBoard() {
+      if (!isLoaded) {
+        boardStats.textContent = "正在同步雲端資料...";
+        notesGrid.innerHTML = `
+          <div class="empty-state">正在連接 Firebase Firestore...</div>
+        `;
+        return;
+      }
+
+      const sorted = getSortedNotes(notes);
+      const pinnedCount = sorted.filter((n) => n.pinned).length;
+      boardStats.textContent = `共 ${sorted.length} 則訊息(置頂 ${pinnedCount} 則)`;
+
+      if (sorted.length === 0) {
+        notesGrid.innerHTML = `
+          <div class="empty-state">
+            目前沒有便利貼。切換到「手機發送」貼上一則新訊息吧!
+          </div>
+        `;
+        return;
+      }
+
+      notesGrid.innerHTML = sorted
+        .map((note) => {
+          const bgColor = COLOR_MAP[note.color] || COLOR_MAP.yellow;
+          return `
+            <article
+              class="note-card ${note.pinned ? "pinned" : ""} ${note.done ? "done" : ""}"
+              style="background: ${bgColor};"
+              data-id="${note.id}"
+            >
+              <div class="note-top">
+                <span>${note.pinned ? '<span class="pin-badge">已置頂</span>' : "一般便利貼"}</span>
+                <time>${formatRelativeTime(note.createdAt)}</time>
+              </div>
+              <p class="note-text">${escapeHtml(note.text)}</p>
+              <div class="note-actions">
+                <button class="icon-btn" data-action="toggle-pin" type="button">
+                  ${note.pinned ? "取消置頂" : "置頂"}
+                </button>
+                <button class="icon-btn" data-action="toggle-done" type="button">
+                  ${note.done ? "還原" : "完成"}
+                </button>
+                <button class="icon-btn" data-action="delete" type="button">刪除</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    // 即時訂閱 Firestore 集合變化(取代原本的 loadNotes + saveNotes)
+    const q = query(notesCol, orderBy("createdAt", "desc"));
+    onSnapshot(
+      q,
+      (snapshot) => {
+        notes = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data()
+        }));
+        isLoaded = true;
+        setSyncBadge("live", "即時同步中");
+        renderBoard();
+      },
+      (err) => {
+        console.error("Firestore 監聽失敗:", err);
+        isLoaded = true;
+        setSyncBadge("error", "連線異常");
+        boardStats.textContent = "無法連線至 Firestore";
+        notesGrid.innerHTML = `
+          <div class="empty-state">
+            請檢查 <code>firebaseConfig</code> 與 Firestore 安全性規則是否已正確設定。
+          </div>
+        `;
+      }
+    );
+
+    // 卡片操作事件委派(修改置頂/完成、刪除)
+    notesGrid.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const card = btn.closest(".note-card");
+      const id = card?.dataset.id;
+      const target = notes.find((n) => n.id === id);
+      if (!id || !target) return;
+
+      const action = btn.dataset.action;
+      const ref = doc(db, "notes", id);
+
+      try {
+        if (action === "delete") {
+          await deleteDoc(ref);
+        } else if (action === "toggle-pin") {
+          await updateDoc(ref, { pinned: !target.pinned });
+        } else if (action === "toggle-done") {
+          await updateDoc(ref, { done: !target.done });
+        }
+      } catch (err) {
+        console.error("更新便利貼失敗:", err);
+        alert("操作失敗,請確認 Firestore 權限設定。");
+      }
+    });
+
+    // 清除已完成
+    document.getElementById("btnClearDone").addEventListener("click", async () => {
+      const doneItems = notes.filter((n) => n.done);
+      if (doneItems.length === 0) return;
+
+      try {
+        const batch = writeBatch(db);
+        doneItems.forEach((item) => {
+          batch.delete(doc(db, "notes", item.id));
+        });
+        await batch.commit();
+      } catch (err) {
+        console.error("清除已完成失敗:", err);
+        alert("清除失敗,請稍後再試。");
+      }
+    });
+
+    // 新增範例訊息(測試同步用,不會覆蓋既有便利貼)
+    document.getElementById("btnSeedDemo").addEventListener("click", async () => {
+      try {
+        const now = Date.now();
+        for (let i = 0; i < SAMPLE_NOTES.length; i++) {
+          await addDoc(notesCol, {
+            ...SAMPLE_NOTES[i],
+            createdAt: now - i * 1000 * 60 * 10
+          });
+        }
+      } catch (err) {
+        console.error("新增範例失敗:", err);
+        alert("新增範例失敗,請檢查 Firestore 設定。");
+      }
+    });
+
+    // 手機發送表單邏輯
+    messageInput.addEventListener("input", () => {
+      charCount.textContent = String(messageInput.value.length);
+    });
+
+    noteForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = messageInput.value.trim();
+      if (!text) return;
+
+      const selectedColor =
+        document.querySelector('input[name="noteColor"]:checked')?.value || "yellow";
+
+      submitBtn.disabled = true;
+      try {
+        await addDoc(notesCol, {
+          text,
+          color: selectedColor,
+          pinned: Boolean(pinInput.checked),
+          done: false,
+          createdAt: Date.now()
+        });
+
+        messageInput.value = "";
+        charCount.textContent = "0";
+        pinInput.checked = false;
+        messageInput.focus();
+        showToast("已貼上 Notice Board!", false);
+      } catch (err) {
+        console.error("送出訊息失敗:", err);
+        showToast("送出失敗,請檢查 Firebase 設定或權限。", true);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    // 模式切換(支援 ?mode=send 或 ?mode=board)
+    const btnBoardMode = document.getElementById("btnBoardMode");
+    const btnSendMode = document.getElementById("btnSendMode");
+    const boardView = document.getElementById("boardView");
+    const sendView = document.getElementById("sendView");
+
+    function setMode(mode) {
+      const isSend = mode === "send";
+      sendView.classList.toggle("hidden", !isSend);
+      boardView.classList.toggle("hidden", isSend);
+      btnSendMode.classList.toggle("active", isSend);
+      btnBoardMode.classList.toggle("active", !isSend);
+    }
+
+    btnBoardMode.addEventListener("click", () => setMode("board"));
+    btnSendMode.addEventListener("click", () => setMode("send"));
+
+    const initialMode = new URLSearchParams(window.location.search).get("mode");
+    if (initialMode === "send") {
+      setMode("send");
+    } else {
+      setMode("board");
+    }
+
+    // 每 30 秒刷新一次相對時間顯示
+    setInterval(renderBoard, 30000);
+    renderBoard();
+  </script>
+</body>
+</html>
