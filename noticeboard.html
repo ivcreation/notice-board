@@ -736,6 +736,14 @@
         document.querySelector('input[name="noteColor"]:checked')?.value || "yellow";
 
       submitBtn.disabled = true;
+      submitBtn.textContent = "送出中...";
+
+      // 防止極端網路情況下按鈕永遠卡住
+      const unlockTimer = setTimeout(() => {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "送出到看板";
+      }, 6000);
+
       try {
         await addDoc(notesCol, {
           text,
@@ -748,13 +756,19 @@
         messageInput.value = "";
         charCount.textContent = "0";
         pinInput.checked = false;
-        messageInput.focus();
         showToast("已貼上 Notice Board!", false);
+
+        // 只在目前顯示發送畫面時才聚焦輸入框,避免隱藏狀態下異常
+        if (!sendView.classList.contains("hidden")) {
+          messageInput.focus();
+        }
       } catch (err) {
         console.error("送出訊息失敗:", err);
         showToast("送出失敗,請檢查 Firebase 設定或權限。", true);
       } finally {
+        clearTimeout(unlockTimer);
         submitBtn.disabled = false;
+        submitBtn.textContent = "送出到看板";
       }
     });
 
